@@ -24,7 +24,7 @@ android.minapi = 23
 
 android.archs = arm64-v8a
 
-android.allow_backup = False
+android.skip_update = True
 
 [buildozer]
 
