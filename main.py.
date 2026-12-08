@@ -1,0 +1,285 @@
+import threading
+import time
+import requests
+
+from kivy.app import App
+from kivy.clock import Clock
+from kivy.core.window import Window
+from kivy.utils import get_color_from_hex
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.anchorlayout import AnchorLayout
+from kivy.uix.widget import Widget
+from kivy.uix.label import Label
+from kivy.uix.textinput import TextInput
+from kivy.uix.button import Button
+from kivy.uix.scrollview import ScrollView
+from kivy.graphics import Color, Ellipse, Line
+from kivy.animation import Animation
+
+Window.clearcolor = get_color_from_hex("#050D18")
+
+
+class Reactor(Widget):
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.size_hint = (1, None)
+        self.height = 170
+
+        with self.canvas:
+            Color(0, 0.5, 1, 0.15)
+            self.outer = Ellipse(size=(140, 140))
+
+            Color(0, 0.65, 1, 0.3)
+            self.middle = Ellipse(size=(105, 105))
+
+            Color(0.1, 0.75, 1, 0.8)
+            self.inner = Ellipse(size=(65, 65))
+
+            Color(0.5, 0.95, 1, 1)
+            self.core = Ellipse(size=(35, 35))
+
+            Color(0.2, 0.8, 1, 0.9)
+            self.ring = Line(circle=(0, 0, 72), width=2)
+
+        self.bind(pos=self.update_reactor, size=self.update_reactor)
+
+        animation = (
+            Animation(opacity=0.4, duration=1.2) +
+            Animation(opacity=1, duration=1.2)
+        )
+        animation.repeat = True
+        animation.start(self)
+
+    def update_reactor(self, *args):
+        x = self.center_x
+        y = self.center_y
+
+        self.outer.pos = (x - 70, y - 70)
+        self.middle.pos = (x - 52, y - 52)
+        self.inner.pos = (x - 32, y - 32)
+        self.core.pos = (x - 17, y - 17)
+        self.ring.circle = (x, y, 72)
+
+
+class JarvisApp(App):
+
+    def build(self):
+        self.title = "J.A.R.V.I.S."
+
+        root = BoxLayout(
+            orientation="vertical",
+            padding=12,
+            spacing=8
+        )
+
+        header = Label(
+            text="[b]J.A.R.V.I.S.[/b]\nSTARK INDUSTRIES | AI SYSTEM",
+            markup=True,
+            font_size=24,
+            color=(0.2, 0.8, 1, 1),
+            size_hint=(1, None),
+            height=75
+        )
+        root.add_widget(header)
+
+        self.status = Label(
+            text="● SYSTEM ONLINE",
+            font_size=16,
+            color=(0.2, 1, 0.6, 1),
+            size_hint=(1, None),
+            height=30
+        )
+        root.add_widget(self.status)
+
+        reactor_anchor = AnchorLayout(
+            anchor_x="center",
+            anchor_y="center",
+            size_hint=(1, None),
+            height=175
+        )
+        reactor_anchor.add_widget(Reactor())
+        root.add_widget(reactor_anchor)
+
+        self.chat = BoxLayout(
+            orientation="vertical",
+            size_hint_y=None,
+            spacing=14,
+            padding=10
+        )
+        self.chat.bind(minimum_height=self.chat.setter("height"))
+
+        self.scroll = ScrollView(
+            do_scroll_x=False,
+            bar_width=5
+        )
+        self.scroll.add_widget(self.chat)
+        root.add_widget(self.scroll)
+
+        self.question = TextInput(
+            hint_text="Введите сообщение для JARVIS...",
+            multiline=False,
+            font_size=23,
+            size_hint=(1, None),
+            height=65,
+            background_color=(0.03, 0.08, 0.14, 1),
+            foreground_color=(0.4, 0.9, 1, 1),
+            cursor_color=(0.3, 0.9, 1, 1),
+            hint_text_color=(0.4, 0.55, 0.7, 1)
+        )
+        self.question.bind(on_text_validate=self.ask)
+        root.add_widget(self.question)
+
+        self.send_button = Button(
+            text="ОТПРАВИТЬ",
+            font_size=21,
+            size_hint=(1, None),
+            height=60,
+            background_normal="",
+            background_color=(0, 0.35, 0.65, 1),
+            color=(1, 1, 1, 1)
+        )
+        self.send_button.bind(on_press=self.ask)
+        root.add_widget(self.send_button)
+
+        self.add_message(
+            "JARVIS",
+            "Система запущена. Чем могу помочь?",
+            (0.2, 0.85, 1, 1)
+        )
+
+        return root
+
+    def add_message(self, name, message, color):
+        label = Label(
+            text=f"[b]{name}[/b]\n{message}",
+            markup=True,
+            font_size=22,
+            color=color,
+            size_hint_y=None,
+            halign="left",
+            valign="top"
+        )
+
+        label.bind(
+            width=lambda obj, width:
+            setattr(obj, "text_size", (width - 15, None))
+        )
+
+        label.bind(
+            texture_size=lambda obj, size:
+            setattr(obj, "height", size[1] + 18)
+        )
+
+        self.chat.add_widget(label)
+
+        Clock.schedule_once(
+            lambda dt: setattr(self.scroll, "scroll_y", 0),
+            0.2
+        )
+
+    def ask(self, instance):
+        question = self.question.text.strip()
+
+        if not question:
+            return
+
+        self.question.text = ""
+
+        self.add_message(
+            "ВЫ",
+            question,
+            (0.5, 0.85, 1, 1)
+        )
+
+        self.status.text = "● ANALYZING..."
+        self.send_button.disabled = True
+
+        threading.Thread(
+            target=self.get_answer,
+            args=(question,),
+            daemon=True
+        ).start()
+
+    def get_answer(self, question):
+        try:
+            key_path = "/storage/emulated/0/JARVIS/gemini_key.py"
+
+            with open(key_path, "r", encoding="utf-8") as file:
+                api_key = file.read().strip()
+
+            url = (
+                "https://generativelanguage.googleapis.com/"
+                "v1beta/models/gemini-3.5-flash-lite:generateContent"
+                "?key=" + api_key
+            )
+
+            answer = None
+
+            for attempt in range(3):
+                response = requests.post(
+                    url,
+                    json={
+                        "system_instruction": {
+                            "parts": [{
+                                "text": (
+                                    "Ты JARVIS, искусственный интеллект "
+                                    "Тони Старка. Отвечай на русском языке. "
+                                    "Будь умным, вежливым и лаконичным. "
+                                    "Помогай с наукой, историей, космосом "
+                                    "и обычными вопросами."
+                                )
+                            }]
+                        },
+                        "contents": [{
+                            "parts": [{"text": question}]
+                        }]
+                    },
+                    timeout=60
+                )
+
+                data = response.json()
+
+                if response.status_code == 503:
+                    if attempt < 2:
+                        time.sleep(3 * (attempt + 1))
+                        continue
+
+                    answer = "Сервер перегружен. Попробуйте позже."
+                    break
+
+                if response.status_code != 200:
+                    raise Exception(
+                        data.get("error", {}).get(
+                            "message", "Ошибка API"
+                        )
+                    )
+
+                answer = (
+                    data["candidates"][0]
+                    ["content"]["parts"][0]["text"]
+                )
+                break
+
+            if answer is None:
+                answer = "Не удалось получить ответ."
+
+        except Exception as error:
+            answer = "Ошибка: " + str(error)
+
+        Clock.schedule_once(
+            lambda dt, msg=answer: self.show_answer(msg)
+        )
+
+    def show_answer(self, answer):
+        self.add_message(
+            "JARVIS",
+            answer,
+            (0.2, 0.9, 1, 1)
+        )
+
+        self.status.text = "● SYSTEM ONLINE"
+        self.send_button.disabled = False
+
+
+if __name__ == "__main__":
+    JarvisApp().run()
