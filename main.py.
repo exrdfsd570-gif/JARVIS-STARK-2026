@@ -1,5 +1,7 @@
+
 import threading
 import time
+import os
 import requests
 
 from kivy.app import App
@@ -13,6 +15,7 @@ from kivy.uix.label import Label
 from kivy.uix.textinput import TextInput
 from kivy.uix.button import Button
 from kivy.uix.scrollview import ScrollView
+from kivy.uix.popup import Popup
 from kivy.graphics import Color, Ellipse, Line
 from kivy.animation import Animation
 
@@ -63,6 +66,16 @@ class Reactor(Widget):
 
 class JarvisApp(App):
 
+    def get_key_path(self):
+        return os.path.join(self.user_data_dir, "gemini_key.txt")
+
+    def load_api_key(self):
+        try:
+            with open(self.get_key_path(), "r", encoding="utf-8") as file:
+                return file.read().strip()
+        except FileNotFoundError:
+            return ""
+
     def build(self):
         self.title = "J.A.R.V.I.S."
 
@@ -90,6 +103,17 @@ class JarvisApp(App):
             height=30
         )
         root.add_widget(self.status)
+
+        key_button = Button(
+            text="НАСТРОИТЬ API-КЛЮЧ",
+            font_size=14,
+            size_hint=(1, None),
+            height=38,
+            background_normal="",
+            background_color=(0.02, 0.18, 0.32, 1)
+        )
+        key_button.bind(on_press=lambda instance: self.show_key_popup())
+        root.add_widget(key_button)
 
         reactor_anchor = AnchorLayout(
             anchor_x="center",
@@ -147,7 +171,80 @@ class JarvisApp(App):
             (0.2, 0.85, 1, 1)
         )
 
+        if not self.load_api_key():
+            Clock.schedule_once(
+                lambda dt: self.show_key_popup(), 1
+            )
+
         return root
+
+    def show_key_popup(self):
+        content = BoxLayout(
+            orientation="vertical",
+            spacing=12,
+            padding=15
+        )
+
+        info = Label(
+            text="Введите свой Gemini API-ключ.\n"
+                 "Ключ сохранится в приватной папке приложения.",
+            halign="center"
+        )
+        content.add_widget(info)
+
+        self.key_input = TextInput(
+            hint_text="Вставьте API-ключ",
+            password=True,
+            multiline=False,
+            size_hint=(1, None),
+            height=55
+        )
+        content.add_widget(self.key_input)
+
+        save_button = Button(
+            text="СОХРАНИТЬ КЛЮЧ",
+            size_hint=(1, None),
+            height=50
+        )
+        content.add_widget(save_button)
+
+        self.key_popup = Popup(
+            title="J.A.R.V.I.S. — API",
+            content=content,
+            size_hint=(0.9, 0.45),
+            auto_dismiss=False
+        )
+
+        save_button.bind(on_press=self.save_api_key)
+        self.key_popup.open()
+
+    def save_api_key(self, instance):
+        api_key = self.key_input.text.strip()
+
+        if not api_key:
+            self.status.text = "● ВВЕДИТЕ API-КЛЮЧ"
+            return
+
+        try:
+            with open(self.get_key_path(), "w", encoding="utf-8") as file:
+                file.write(api_key)
+
+            self.key_popup.dismiss()
+            self.status.text = "● API KEY SAVED"
+
+            self.add_message(
+                "JARVIS",
+                "API-ключ сохранён. Можете задавать вопросы.",
+                (0.2, 0.9, 1, 1)
+            )
+
+        except Exception as error:
+            self.status.text = "● ОШИБКА СОХРАНЕНИЯ"
+            self.add_message(
+                "JARVIS",
+                str(error),
+                (1, 0.3, 0.3, 1)
+            )
 
     def add_message(self, name, message, color):
         label = Label(
@@ -202,66 +299,69 @@ class JarvisApp(App):
 
     def get_answer(self, question):
         try:
-            key_path = "/storage/emulated/0/JARVIS/gemini_key.py"
+            api_key = self.load_api_key()
 
-            with open(key_path, "r", encoding="utf-8") as file:
-                api_key = file.read().strip()
+            if not api_key:
+                answer = "Сначала настройте API-ключ."
+                Clock.schedule_once(
+                    lambda dt: self.show_key_popup()
+                )
+            else:
+                url = (
+                    "https://generativelanguage.googleapis.com/"
+                    "v1beta/models/gemini-3.5-flash-lite:generateContent"
+                    "?key=" + api_key
+                )
 
-            url = (
-                "https://generativelanguage.googleapis.com/"
-                "v1beta/models/gemini-3.5-flash-lite:generateContent"
-                "?key=" + api_key
-            )
+                answer = None
 
-            answer = None
-
-            for attempt in range(3):
-                response = requests.post(
-                    url,
-                    json={
-                        "system_instruction": {
-                            "parts": [{
-                                "text": (
-                                    "Ты JARVIS, искусственный интеллект "
-                                    "Тони Старка. Отвечай на русском языке. "
-                                    "Будь умным, вежливым и лаконичным. "
-                                    "Помогай с наукой, историей, космосом "
-                                    "и обычными вопросами."
-                                )
+                for attempt in range(3):
+                    response = requests.post(
+                        url,
+                        json={
+                            "system_instruction": {
+                                "parts": [{
+                                    "text": (
+                                        "Ты JARVIS, искусственный интеллект "
+                                        "Тони Старка. Отвечай на русском языке. "
+                                        "Будь умным, вежливым и лаконичным. "
+                                        "Помогай с наукой, историей, космосом "
+                                        "и обычными вопросами."
+                                    )
+                                }]
+                            },
+                            "contents": [{
+                                "parts": [{"text": question}]
                             }]
                         },
-                        "contents": [{
-                            "parts": [{"text": question}]
-                        }]
-                    },
-                    timeout=60
-                )
-
-                data = response.json()
-
-                if response.status_code == 503:
-                    if attempt < 2:
-                        time.sleep(3 * (attempt + 1))
-                        continue
-
-                    answer = "Сервер перегружен. Попробуйте позже."
-                    break
-
-                if response.status_code != 200:
-                    raise Exception(
-                        data.get("error", {}).get(
-                            "message", "Ошибка API"
-                        )
+                        timeout=60
                     )
 
-                answer = (
-                    data["candidates"][0]
-                    ["content"]["parts"][0]["text"]
-                )
-                break
+                    data = response.json()
 
-            if answer is None:
-                answer = "Не удалось получить ответ."
+                    if response.status_code == 503:
+                        if attempt < 2:
+                            time.sleep(3 * (attempt + 1))
+                            continue
+
+                        answer = "Сервер перегружен. Попробуйте позже."
+                        break
+
+                    if response.status_code != 200:
+                        raise Exception(
+                            data.get("error", {}).get(
+                                "message", "Ошибка API"
+                            )
+                        )
+
+                    answer = (
+                        data["candidates"][0]
+                        ["content"]["parts"][0]["text"]
+                    )
+                    break
+
+                if answer is None:
+                    answer = "Не удалось получить ответ."
 
         except Exception as error:
             answer = "Ошибка: " + str(error)
