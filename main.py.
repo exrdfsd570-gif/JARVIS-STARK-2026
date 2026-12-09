@@ -26,9 +26,44 @@ from plyer import filechooser
 Window.clearcolor = get_color_from_hex("#050D18")
 
 
+SYSTEM_PROMPT = """
+Ты JARVIS — искусственный интеллект.
+Всегда отвечай на русском языке.
+
+Ты помогаешь со школьными заданиями по всем предметам.
+Внимательно изучай фотографии и условия заданий.
+Давай правильные и проверенные ответы.
+Объясняй простым школьным языком.
+
+ОБЯЗАТЕЛЬНЫЕ ПРАВИЛА ОФОРМЛЕНИЯ:
+
+1. Не используй Markdown.
+2. Не используй ###, ## и символы **.
+3. Не используй LaTeX.
+4. Не используй знаки $ для оформления формул.
+5. Не используй команды вроде \\frac и \\triangle.
+6. Формулы записывай обычными символами.
+7. Например: k = 4 / 2 = 2.
+8. Геометрические обозначения пиши понятно:
+   треугольник ABC, точка S, отрезок AB.
+9. Не выводи техническую разметку.
+10. Используй обычные заголовки:
+    Задание, Решение, Ответ.
+11. Если просят только ответ, не добавляй объяснения.
+12. Оформляй решения так, чтобы ученик мог
+    переписать их в школьную тетрадь.
+13. Перед отправкой проверяй правильность ответа.
+
+Для обычных вопросов отвечай естественно,
+вежливо и понятно.
+"""
+
+
 class Reactor(Widget):
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+
         self.size_hint = (1, None)
         self.height = 170
 
@@ -48,12 +83,16 @@ class Reactor(Widget):
             Color(0.2, 0.8, 1, 0.9)
             self.ring = Line(circle=(0, 0, 72), width=2)
 
-        self.bind(pos=self.update_reactor, size=self.update_reactor)
+        self.bind(
+            pos=self.update_reactor,
+            size=self.update_reactor
+        )
 
         animation = (
             Animation(opacity=0.4, duration=1.2) +
             Animation(opacity=1, duration=1.2)
         )
+
         animation.repeat = True
         animation.start(self)
 
@@ -71,16 +110,24 @@ class Reactor(Widget):
 class JarvisApp(App):
 
     def get_key_path(self):
-        return os.path.join(self.user_data_dir, "gemini_key.txt")
+        return os.path.join(
+            self.user_data_dir,
+            "gemini_key.txt"
+        )
 
     def load_api_key(self):
         try:
-            with open(self.get_key_path(), "r", encoding="utf-8") as file:
+            with open(
+                self.get_key_path(),
+                "r",
+                encoding="utf-8"
+            ) as file:
                 return file.read().strip()
-        except FileNotFoundError:
+        except Exception:
             return ""
 
     def build(self):
+
         self.title = "J.A.R.V.I.S."
         self.selected_image = None
 
@@ -91,13 +138,13 @@ class JarvisApp(App):
         )
 
         header = Label(
-            text="[b]J.A.R.V.I.S.[/b]\nSTARK INDUSTRIES | AI SYSTEM",
-            markup=True,
+            text="J.A.R.V.I.S.\nSTARK INDUSTRIES | AI SYSTEM",
             font_size=24,
             color=(0.2, 0.8, 1, 1),
             size_hint=(1, None),
             height=75
         )
+
         root.add_widget(header)
 
         self.status = Label(
@@ -107,6 +154,7 @@ class JarvisApp(App):
             size_hint=(1, None),
             height=30
         )
+
         root.add_widget(self.status)
 
         key_button = Button(
@@ -117,7 +165,11 @@ class JarvisApp(App):
             background_normal="",
             background_color=(0.02, 0.18, 0.32, 1)
         )
-        key_button.bind(on_press=lambda instance: self.show_key_popup())
+
+        key_button.bind(
+            on_press=lambda instance: self.show_key_popup()
+        )
+
         root.add_widget(key_button)
 
         reactor_anchor = AnchorLayout(
@@ -126,6 +178,7 @@ class JarvisApp(App):
             size_hint=(1, None),
             height=175
         )
+
         reactor_anchor.add_widget(Reactor())
         root.add_widget(reactor_anchor)
 
@@ -135,12 +188,16 @@ class JarvisApp(App):
             spacing=14,
             padding=10
         )
-        self.chat.bind(minimum_height=self.chat.setter("height"))
+
+        self.chat.bind(
+            minimum_height=self.chat.setter("height")
+        )
 
         self.scroll = ScrollView(
             do_scroll_x=False,
             bar_width=5
         )
+
         self.scroll.add_widget(self.chat)
         root.add_widget(self.scroll)
 
@@ -151,6 +208,7 @@ class JarvisApp(App):
             size_hint=(1, None),
             height=25
         )
+
         root.add_widget(self.image_status)
 
         image_button = Button(
@@ -161,6 +219,7 @@ class JarvisApp(App):
             background_normal="",
             background_color=(0.02, 0.22, 0.38, 1)
         )
+
         image_button.bind(on_press=self.choose_image)
         root.add_widget(image_button)
 
@@ -175,7 +234,11 @@ class JarvisApp(App):
             cursor_color=(0.3, 0.9, 1, 1),
             hint_text_color=(0.4, 0.55, 0.7, 1)
         )
-        self.question.bind(on_text_validate=self.ask)
+
+        self.question.bind(
+            on_text_validate=self.ask
+        )
+
         root.add_widget(self.question)
 
         self.send_button = Button(
@@ -187,6 +250,7 @@ class JarvisApp(App):
             background_color=(0, 0.35, 0.65, 1),
             color=(1, 1, 1, 1)
         )
+
         self.send_button.bind(on_press=self.ask)
         root.add_widget(self.send_button)
 
@@ -198,7 +262,8 @@ class JarvisApp(App):
 
         if not self.load_api_key():
             Clock.schedule_once(
-                lambda dt: self.show_key_popup(), 1
+                lambda dt: self.show_key_popup(),
+                1
             )
 
         return root
@@ -207,13 +272,24 @@ class JarvisApp(App):
         try:
             filechooser.open_file(
                 on_selection=self.image_selected,
-                filters=["*.png", "*.jpg", "*.jpeg", "*.webp"]
+                filters=[
+                    "*.png",
+                    "*.jpg",
+                    "*.jpeg",
+                    "*.webp"
+                ]
             )
+
         except Exception as error:
             self.status.text = "● ОШИБКА ГАЛЕРЕИ"
-            self.add_message("JARVIS", str(error), (1, 0.3, 0.3, 1))
+            self.add_message(
+                "JARVIS",
+                str(error),
+                (1, 0.3, 0.3, 1)
+            )
 
     def image_selected(self, selection):
+
         if not selection:
             return
 
@@ -242,19 +318,31 @@ class JarvisApp(App):
                 return
 
             self.selected_image = {
-                "data": base64.b64encode(image_data).decode("utf-8"),
+                "data": base64.b64encode(
+                    image_data
+                ).decode("utf-8"),
                 "mime_type": mime_type
             }
 
             filename = os.path.basename(path)
-            self.image_status.text = "Выбрано фото: " + filename
+
+            self.image_status.text = (
+                "Выбрано фото: " + filename
+            )
+
             self.status.text = "● ФОТО ГОТОВО К ОТПРАВКЕ"
 
         except Exception as error:
             self.status.text = "● ОШИБКА ЧТЕНИЯ ФОТО"
-            self.add_message("JARVIS", str(error), (1, 0.3, 0.3, 1))
+
+            self.add_message(
+                "JARVIS",
+                str(error),
+                (1, 0.3, 0.3, 1)
+            )
 
     def show_key_popup(self):
+
         content = BoxLayout(
             orientation="vertical",
             spacing=12,
@@ -262,10 +350,13 @@ class JarvisApp(App):
         )
 
         info = Label(
-            text="Введите свой Gemini API-ключ.\n"
-                 "Ключ сохранится в приватной папке приложения.",
+            text=(
+                "Введите свой Gemini API-ключ.\n"
+                "Ключ сохранится в приватной папке приложения."
+            ),
             halign="center"
         )
+
         content.add_widget(info)
 
         self.key_input = TextInput(
@@ -275,6 +366,7 @@ class JarvisApp(App):
             size_hint=(1, None),
             height=55
         )
+
         content.add_widget(self.key_input)
 
         save_button = Button(
@@ -282,6 +374,7 @@ class JarvisApp(App):
             size_hint=(1, None),
             height=50
         )
+
         content.add_widget(save_button)
 
         self.key_popup = Popup(
@@ -291,10 +384,14 @@ class JarvisApp(App):
             auto_dismiss=False
         )
 
-        save_button.bind(on_press=self.save_api_key)
+        save_button.bind(
+            on_press=self.save_api_key
+        )
+
         self.key_popup.open()
 
     def save_api_key(self, instance):
+
         api_key = self.key_input.text.strip()
 
         if not api_key:
@@ -302,10 +399,15 @@ class JarvisApp(App):
             return
 
         try:
-            with open(self.get_key_path(), "w", encoding="utf-8") as file:
+            with open(
+                self.get_key_path(),
+                "w",
+                encoding="utf-8"
+            ) as file:
                 file.write(api_key)
 
             self.key_popup.dismiss()
+
             self.status.text = "● API KEY SAVED"
 
             self.add_message(
@@ -316,6 +418,7 @@ class JarvisApp(App):
 
         except Exception as error:
             self.status.text = "● ОШИБКА СОХРАНЕНИЯ"
+
             self.add_message(
                 "JARVIS",
                 str(error),
@@ -323,9 +426,10 @@ class JarvisApp(App):
             )
 
     def add_message(self, name, message, color):
+
         label = Label(
-            text=f"[b]{name}[/b]\n{message}",
-            markup=True,
+            text=str(name) + "\n" + str(message),
+            markup=False,
             font_size=22,
             color=color,
             size_hint_y=None,
@@ -335,22 +439,35 @@ class JarvisApp(App):
 
         label.bind(
             width=lambda obj, width:
-            setattr(obj, "text_size", (width - 15, None))
+            setattr(
+                obj,
+                "text_size",
+                (width - 15, None)
+            )
         )
 
         label.bind(
             texture_size=lambda obj, size:
-            setattr(obj, "height", size[1] + 18)
+            setattr(
+                obj,
+                "height",
+                size[1] + 18
+            )
         )
 
         self.chat.add_widget(label)
 
         Clock.schedule_once(
-            lambda dt: setattr(self.scroll, "scroll_y", 0),
+            lambda dt: setattr(
+                self.scroll,
+                "scroll_y",
+                0
+            ),
             0.2
         )
 
     def ask(self, instance):
+
         question = self.question.text.strip()
         image = self.selected_image
 
@@ -362,11 +479,15 @@ class JarvisApp(App):
 
         self.question.text = ""
         self.selected_image = None
+
         self.image_status.text = "Фотография не выбрана"
 
         self.add_message(
             "ВЫ",
-            question + (" [ФОТО ПРИКРЕПЛЕНО]" if image else ""),
+            question + (
+                " [ФОТО ПРИКРЕПЛЕНО]"
+                if image else ""
+            ),
             (0.5, 0.85, 1, 1)
         )
 
@@ -380,6 +501,7 @@ class JarvisApp(App):
         ).start()
 
     def get_answer(self, question, image=None):
+
         try:
             api_key = self.load_api_key()
 
@@ -388,14 +510,17 @@ class JarvisApp(App):
                 Clock.schedule_once(
                     lambda dt: self.show_key_popup()
                 )
+
             else:
+
                 url = (
                     "https://generativelanguage.googleapis.com/"
-                    "v1beta/models/gemini-3.5-flash-lite:generateContent"
-                    "?key=" + api_key
+                    "v1beta/models/gemini-2.5-flash:generateContent"
                 )
 
-                parts = [{"text": question}]
+                parts = [
+                    {"text": question}
+                ]
 
                 if image:
                     parts.append({
@@ -408,23 +533,18 @@ class JarvisApp(App):
                 answer = None
 
                 for attempt in range(3):
+
                     response = requests.post(
                         url,
+                        params={"key": api_key},
                         json={
                             "system_instruction": {
                                 "parts": [{
-                                    "text": (
-                                        "Ты JARVIS, искусственный интеллект "
-                                        "Тони Старка. Отвечай на русском языке. "
-                                        "Будь умным, вежливым и лаконичным. "
-                                        "Помогай с наукой, историей, космосом "
-                                        "и обычными вопросами. Если пользователь "
-                                        "прислал фотографию, внимательно изучи её "
-                                        "и отвечай на вопросы по изображению."
-                                    )
+                                    "text": SYSTEM_PROMPT
                                 }]
                             },
                             "contents": [{
+                                "role": "user",
                                 "parts": parts
                             }]
                         },
@@ -438,20 +558,35 @@ class JarvisApp(App):
                             time.sleep(3 * (attempt + 1))
                             continue
 
-                        answer = "Сервер перегружен. Попробуйте позже."
+                        answer = (
+                            "Сервер перегружен. Попробуйте позже."
+                        )
                         break
 
                     if response.status_code != 200:
                         raise Exception(
-                            data.get("error", {}).get(
-                                "message", "Ошибка API"
+                            data.get(
+                                "error", {}
+                            ).get(
+                                "message",
+                                "Ошибка API"
                             )
                         )
 
+                    candidates = data.get("candidates", [])
+
+                    if not candidates:
+                        raise Exception(
+                            "Gemini не вернул ответ."
+                        )
+
                     answer = (
-                        data["candidates"][0]
-                        ["content"]["parts"][0]["text"]
+                        candidates[0]
+                        ["content"]
+                        ["parts"][0]
+                        ["text"]
                     )
+
                     break
 
                 if answer is None:
@@ -461,10 +596,12 @@ class JarvisApp(App):
             answer = "Ошибка: " + str(error)
 
         Clock.schedule_once(
-            lambda dt, msg=answer: self.show_answer(msg)
+            lambda dt, msg=answer:
+            self.show_answer(msg)
         )
 
     def show_answer(self, answer):
+
         self.add_message(
             "JARVIS",
             answer,
